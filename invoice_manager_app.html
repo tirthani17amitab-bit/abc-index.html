@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;font-family:var(--font-sans,system-ui,sans-serif)}
+body{background:var(--surface-0,#f5f5f3);min-height:100vh;color:var(--text-primary,#1a1a18)}
+.app{max-width:760px;margin:0 auto;padding:1rem}
+.topbar{display:flex;align-items:center;justify-content:space-between;padding:1rem 0 1.5rem}
+.topbar h1{font-size:20px;font-weight:500;color:var(--text-primary)}
+.topbar span{font-size:13px;color:var(--text-muted)}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:1.5rem}
+.stat-card{background:var(--surface-2,#fff);border:0.5px solid var(--border,#e0dfd8);border-radius:12px;padding:1rem 1.25rem}
+.stat-card .label{font-size:12px;color:var(--text-secondary,#6b6b67);margin-bottom:4px;text-transform:none}
+.stat-card .value{font-size:22px;font-weight:500;color:var(--text-primary)}
+.stat-card .sub{font-size:11px;color:var(--text-muted,#9b9b96);margin-top:2px}
+.stat-card.paid .value{color:#0f6e56}
+.stat-card.out .value{color:#993c1d}
+.actions-bar{display:flex;gap:8px;margin-bottom:1rem;align-items:center;flex-wrap:wrap}
+.filter-btn{padding:6px 14px;border:0.5px solid var(--border-strong,#c0bfb8);border-radius:var(--radius,8px);background:var(--surface-2,#fff);font-size:13px;cursor:pointer;color:var(--text-secondary);transition:all .15s}
+.filter-btn.active{background:var(--text-primary,#1a1a18);color:#fff;border-color:var(--text-primary)}
+.new-btn{margin-left:auto;padding:7px 16px;border-radius:var(--radius,8px);background:var(--text-primary,#1a1a18);color:#fff;border:none;font-size:13px;cursor:pointer;display:flex;align-items:center;gap:6px;font-weight:500}
+.new-btn:hover{opacity:.88}
+.invoice-list{display:flex;flex-direction:column;gap:8px}
+.inv-row{background:var(--surface-2,#fff);border:0.5px solid var(--border,#e0dfd8);border-radius:12px;padding:.9rem 1.25rem;display:flex;align-items:center;gap:12px;cursor:pointer;transition:border-color .15s}
+.inv-row:hover{border-color:var(--border-strong,#c0bfb8)}
+.inv-icon{width:36px;height:36px;border-radius:8px;background:var(--surface-1,#f1efe8);display:flex;align-items:center;justify-content:center;font-size:16px;flex-shrink:0}
+.inv-info{flex:1;min-width:0}
+.inv-info .name{font-size:14px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.inv-info .meta{font-size:12px;color:var(--text-muted)}
+.inv-amount{font-size:15px;font-weight:500;text-align:right}
+.badge{display:inline-block;padding:3px 8px;border-radius:20px;font-size:11px;font-weight:500;margin-top:2px}
+.badge.paid{background:#e1f5ee;color:#085041}
+.badge.outstanding{background:#faece7;color:#712b13}
+.badge.draft{background:#f1efe8;color:#444441}
+.empty{text-align:center;padding:3rem 1rem;color:var(--text-muted)}
+.empty i{font-size:36px;display:block;margin-bottom:.5rem}
+
+/* Modal overlay */
+.overlay{position:absolute;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:flex-start;justify-content:center;padding:1rem;z-index:100;min-height:600px}
+.modal{background:var(--surface-2,#fff);border-radius:16px;border:0.5px solid var(--border,#e0dfd8);width:100%;max-width:680px;max-height:90vh;overflow-y:auto}
+.modal-head{display:flex;align-items:center;justify-content:space-between;padding:1.25rem 1.5rem;border-bottom:0.5px solid var(--border)}
+.modal-head h2{font-size:17px;font-weight:500}
+.close-btn{background:none;border:none;cursor:pointer;color:var(--text-muted);font-size:20px;line-height:1;padding:2px}
+.modal-body{padding:1.5rem}
+.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.form-grid.full{grid-template-columns:1fr}
+.field{display:flex;flex-direction:column;gap:4px}
+.field label{font-size:12px;color:var(--text-secondary);font-weight:500}
+.field input,.field select,.field textarea{padding:8px 10px;border:0.5px solid var(--border-strong);border-radius:var(--radius);background:var(--surface-1);font-size:13px;color:var(--text-primary);outline:none;width:100%}
+.field input:focus,.field select:focus,.field textarea:focus{border-color:var(--text-primary);box-shadow:0 0 0 2px rgba(0,0,0,.06)}
+.field textarea{resize:vertical;min-height:56px}
+.section-label{font-size:11px;font-weight:500;color:var(--text-muted);text-transform:uppercase;letter-spacing:.06em;margin:1.25rem 0 .5rem}
+.items-table{width:100%;border-collapse:collapse;font-size:13px}
+.items-table th{text-align:left;font-size:11px;font-weight:500;color:var(--text-muted);padding:4px 6px;border-bottom:0.5px solid var(--border)}
+.items-table td{padding:5px 6px;vertical-align:middle}
+.items-table input{border:0.5px solid var(--border);border-radius:6px;padding:5px 7px;font-size:12px;width:100%;background:var(--surface-1);color:var(--text-primary)}
+.items-table input:focus{border-color:var(--text-primary);outline:none}
+.add-item-btn{margin-top:8px;padding:5px 12px;font-size:12px;border:0.5px dashed var(--border-strong);border-radius:6px;background:none;cursor:pointer;color:var(--text-secondary)}
+.add-item-btn:hover{background:var(--surface-1)}
+.remove-item{background:none;border:none;cursor:pointer;color:var(--text-muted);font-size:16px;padding:2px 4px}
+.totals-row{display:flex;justify-content:flex-end;gap:1rem;margin-top:1rem;font-size:13px}
+.totals-row .total-box{text-align:right}
+.totals-row .total-box span{display:block;color:var(--text-muted);font-size:11px}
+.totals-row .total-box strong{font-size:18px;font-weight:500}
+.modal-foot{padding:1rem 1.5rem;border-top:0.5px solid var(--border);display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.btn{padding:8px 16px;border-radius:var(--radius);font-size:13px;cursor:pointer;font-weight:500;transition:all .15s;white-space:nowrap}
+.btn-ghost{background:none;border:0.5px solid var(--border-strong);color:var(--text-secondary)}
+.btn-ghost:hover{background:var(--surface-1)}
+.btn-primary{background:var(--text-primary,#1a1a18);color:#fff;border:none}
+.btn-primary:hover{opacity:.88}
+.btn-pdf{background:#185fa5;color:#fff;border:none}
+.btn-pdf:hover{opacity:.88}
+.btn-wa{background:#0f6e56;color:#fff;border:none}
+.btn-wa:hover{opacity:.88}
+.btn-email{background:#534ab7;color:#fff;border:none}
+.btn-email:hover{opacity:.88}
+.status-toggle{display:flex;gap:6px;margin-bottom:1rem}
+.status-opt{flex:1;padding:7px;border-radius:8px;border:0.5px solid var(--border-strong);background:var(--surface-1);font-size:12px;cursor:pointer;text-align:center;transition:all .15s;font-weight:500}
+.status-opt.sel-paid{background:#e1f5ee;border-color:#5dcaa5;color:#085041}
+.status-opt.sel-outstanding{background:#faece7;border-color:#f0997b;color:#712b13}
+
+/* Detail view */
+.detail-header{padding:1.5rem;border-bottom:0.5px solid var(--border)}
+.detail-header .inv-number{font-size:13px;color:var(--text-muted);margin-bottom:4px}
+.detail-header .client-name{font-size:20px;font-weight:500;margin-bottom:.5rem}
+.detail-meta{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:1rem}
+.detail-meta-item span{font-size:11px;color:var(--text-muted);display:block}
+.detail-meta-item strong{font-size:13px}
+.detail-items{padding:1.5rem}
+.detail-items-table{width:100%;border-collapse:collapse;font-size:13px}
+.detail-items-table th{text-align:left;font-size:11px;color:var(--text-muted);padding:4px 8px;border-bottom:0.5px solid var(--border)}
+.detail-items-table td{padding:8px 8px;border-bottom:0.5px solid var(--border)}
+.detail-items-table td:last-child,.detail-items-table th:last-child{text-align:right}
+.detail-total{display:flex;justify-content:flex-end;padding:0 1.5rem 1.5rem}
+.detail-total-box{text-align:right}
+.detail-total-box span{font-size:12px;color:var(--text-muted)}
+.detail-total-box strong{font-size:22px;font-weight:500;display:block}
+</style>
+</head>
+<body>
+<div class="app" id="root"></div>
+
+<script>
+const { jsPDF } = window.jspdf;
+
+let state = {
+  view: 'dashboard',
+  filter: 'all',
+  invoices: [
+    { id:'INV-001', client:'Harley Health Village', email:'accounts@hhv.co.uk', phone:'', address:'69 Harley Street, London', date:'2026-06-01', due:'2026-06-30', status:'paid', items:[{desc:'Finance Consultancy Services',qty:1,rate:1200}], notes:'Thank you for your business.' },
+    { id:'INV-002', client:'Dr. A. Patel Clinic', email:'admin@apetel.co.uk', phone:'', address:'12 Wimpole St, London', date:'2026-06-10', due:'2026-07-10', status:'outstanding', items:[{desc:'Compliance Audit Report',qty:1,rate:850},{desc:'Policy Documentation',qty:2,rate:200}], notes:'' },
+    { id:'INV-003', client:'Sunrise Medical Ltd', email:'finance@sunrisemedical.co.uk', phone:'', address:'34 Cavendish Sq, London', date:'2026-05-20', due:'2026-06-20', status:'paid', items:[{desc:'Accounts Payable Management',qty:1,rate:600}], notes:'Payment terms: 30 days' },
+  ],
+  editing: null,
+  detail: null,
+  nextNum: 4,
+};
+
+function genId(){ return 'INV-'+ String(state.nextNum++).padStart(3,'0'); }
+
+function fmt(n){ return '£'+Number(n).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g,','); }
+function fmtDate(d){ if(!d) return '—'; const p=d.split('-'); return p[2]+'/'+p[1]+'/'+p[0]; }
+function total(inv){ return inv.items.reduce((s,i)=>s+(parseFloat(i.qty)||0)*(parseFloat(i.rate)||0),0); }
+
+function stats(){
+  const all = state.invoices;
+  return {
+    total: all.length,
+    paid: all.filter(i=>i.status==='paid').length,
+    out: all.filter(i=>i.status==='outstanding').length,
+    paidAmt: all.filter(i=>i.status==='paid').reduce((s,i)=>s+total(i),0),
+    outAmt: all.filter(i=>i.status==='outstanding').reduce((s,i)=>s+total(i),0),
+  };
+}
+
+function filtered(){
+  if(state.filter==='paid') return state.invoices.filter(i=>i.status==='paid');
+  if(state.filter==='outstanding') return state.invoices.filter(i=>i.status==='outstanding');
+  return state.invoices;
+}
+
+function generatePDF(inv){
+  const doc = new jsPDF({ unit:'mm', format:'a4' });
+  const W=210, pad=20;
+  doc.setFillColor(26,26,24); doc.rect(0,0,W,40,'F');
+  doc.setTextColor(255,255,255); doc.setFontSize(20); doc.setFont(undefined,'bold');
+  doc.text('INVOICE',pad,22);
+  doc.setFontSize(10); doc.setFont(undefined,'normal');
+  doc.text(inv.id, W-pad, 16, {align:'right'});
+  doc.text('Date: '+fmtDate(inv.date), W-pad, 22, {align:'right'});
+  doc.text('Due: '+fmtDate(inv.due), W-pad, 28, {align:'right'});
+  doc.setTextColor(26,26,24);
+  doc.setFontSize(13); doc.setFont(undefined,'bold');
+  doc.text(inv.client, pad, 56);
+  doc.setFontSize(9); doc.setFont(undefined,'normal'); doc.setTextColor(100,100,96);
+  doc.text(inv.address||'', pad, 63);
+  if(inv.email) doc.text(inv.email, pad, 68);
+  doc.setDrawColor(220,219,212); doc.line(pad, 76, W-pad, 76);
+  doc.setTextColor(120,120,115); doc.setFontSize(9);
+  doc.text('Description', pad, 83);
+  doc.text('Qty', 130, 83, {align:'right'});
+  doc.text('Rate', 155, 83, {align:'right'});
+  doc.text('Amount', W-pad, 83, {align:'right'});
+  doc.line(pad, 85, W-pad, 85);
+  let y=92;
+  doc.setTextColor(26,26,24); doc.setFontSize(10);
+  inv.items.forEach(it=>{
+    const amt=(parseFloat(it.qty)||0)*(parseFloat(it.rate)||0);
+    doc.text(it.desc||'', pad, y);
+    doc.text(String(it.qty||0), 130, y, {align:'right'});
+    doc.text(fmt(it.rate||0), 155, y, {align:'right'});
+    doc.text(fmt(amt), W-pad, y, {align:'right'});
+    y+=8; doc.setDrawColor(235,234,226); doc.line(pad, y-2, W-pad, y-2);
+  });
+  y+=6;
+  doc.setFillColor(240,239,232); doc.rect(120, y, W-pad-120, 14,'F');
+  doc.setFont(undefined,'bold'); doc.setFontSize(11); doc.setTextColor(26,26,24);
+  doc.text('Total', 124, y+9.5);
+  doc.text(fmt(total(inv)), W-pad, y+9.5, {align:'right'});
+  if(inv.notes){
+    y+=24; doc.setFont(undefined,'normal'); doc.setFontSize(9); doc.setTextColor(100,100,96);
+    doc.text('Notes: '+inv.notes, pad, y);
+  }
+  const st = inv.status==='paid'?'PAID':'OUTSTANDING';
+  const stc = inv.status==='paid'?[15,110,86]:[153,60,29];
+  doc.setFontSize(28); doc.setFont(undefined,'bold');
+  doc.setTextColor(stc[0],stc[1],stc[2]);
+  doc.setGState(doc.GState({opacity:0.12}));
+  doc.text(st, W/2, 160, {align:'center', angle:30});
+  doc.setGState(doc.GState({opacity:1}));
+  doc.setFontSize(8); doc.setFont(undefined,'normal'); doc.setTextColor(160,160,155);
+  doc.text('Generated by Invoice Manager', pad, 285);
+  return doc;
+}
+
+function shareEmail(inv){
+  const subject=encodeURIComponent('Invoice '+inv.id+' from '+inv.client);
+  const body=encodeURIComponent('Hi,\n\nPlease find invoice '+inv.id+' for '+fmt(total(inv))+'.\n\nDue: '+fmtDate(inv.due)+'\n\nKind regards');
+  window.open('mailto:'+inv.email+'?subject='+subject+'&body='+body,'_blank');
+}
+
+function shareWhatsApp(inv){
+  const msg=encodeURIComponent('Hi, please find invoice '+inv.id+' for '+fmt(total(inv))+' due '+fmtDate(inv.due)+'. Please get in touch for any queries.');
+  window.open('https://wa.me/?text='+msg,'_blank');
+}
+
+const emptyForm = ()=>({ id:genId(), client:'', email:'', phone:'', address:'', date:new Date().toISOString().slice(0,10), due:'', status:'outstanding', items:[{desc:'',qty:1,rate:''}], notes:'' });
+
+function render(){
+  const root=document.getElementById('root');
+  root.innerHTML='';
+  if(state.view==='dashboard') root.appendChild(renderDashboard());
+  if(state.view==='create' || state.view==='edit') root.appendChild(renderForm());
+  if(state.view==='detail') root.appendChild(renderDetail());
+}
+
+function renderDashboard(){
+  const s=stats(); const list=filtered();
+  const el=document.createElement('div');
+  el.innerHTML=`
+  <div class="topbar"><h1>Invoices</h1><span>${new Date().toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'})}</span></div>
+  <div class="stats">
+    <div class="stat-card"><div class="label">Total invoices</div><div class="value">${s.total}</div><div class="sub">${s.paid} paid · ${s.out} outstanding</div></div>
+    <div class="stat-card paid"><div class="label">Paid</div><div class="value">${fmt(s.paidAmt)}</div><div class="sub">${s.paid} invoice${s.paid!==1?'s':''}</div></div>
+    <div class="stat-card out"><div class="label">Outstanding</div><div class="value">${fmt(s.outAmt)}</div><div class="sub">${s.out} invoice${s.out!==1?'s':''}</div></div>
+  </div>
+  <div class="actions-bar">
+    <button class="filter-btn ${state.filter==='all'?'active':''}" data-f="all">All</button>
+    <button class="filter-btn ${state.filter==='paid'?'active':''}" data-f="paid">Paid</button>
+    <button class="filter-btn ${state.filter==='outstanding'?'active':''}" data-f="outstanding">Outstanding</button>
+    <button class="new-btn" id="newInv">＋ New invoice</button>
+  </div>
+  <div class="invoice-list" id="invList">
+    ${list.length===0?`<div class="empty"><i class="ti ti-file-invoice" aria-hidden="true"></i><div>No invoices here yet</div></div>`:''}
+  </div>`;
+  el.querySelectorAll('.filter-btn').forEach(b=>b.addEventListener('click',()=>{ state.filter=b.dataset.f; render(); }));
+  el.querySelector('#newInv').addEventListener('click',()=>{ state.editing=emptyForm(); state.view='create'; render(); });
+  const listEl=el.querySelector('#invList');
+  list.forEach(inv=>{
+    const row=document.createElement('div');
+    row.className='inv-row';
+    row.innerHTML=`<div class="inv-icon">📄</div><div class="inv-info"><div class="name">${inv.client}</div><div class="meta">${inv.id} · Due ${fmtDate(inv.due)}</div><span class="badge ${inv.status}">${inv.status==='paid'?'Paid':'Outstanding'}</span></div><div class="inv-amount">${fmt(total(inv))}</div>`;
+    row.addEventListener('click',()=>{ state.detail=inv; state.view='detail'; render(); });
+    listEl.appendChild(row);
+  });
+  return el;
+}
+
+function renderForm(){
+  const f=state.editing;
+  const isEdit=state.view==='edit';
+  const wrap=document.createElement('div');
+  wrap.style.cssText='position:absolute;inset:0;z-index:100;min-height:700px;background:rgba(0,0,0,.45);display:flex;align-items:flex-start;justify-content:center;padding:1rem;';
+
+  function buildModal(){
+    return `
+    <div class="modal">
+      <div class="modal-head"><h2>${isEdit?'Edit invoice':'New invoice'}</h2><button class="close-btn" id="closeModal">✕</button></div>
+      <div class="modal-body">
+        <div class="status-toggle">
+          <div class="status-opt ${f.status==='outstanding'?'sel-outstanding':''}" data-s="outstanding">Outstanding</div>
+          <div class="status-opt ${f.status==='paid'?'sel-paid':''}" data-s="paid">Paid</div>
+        </div>
+        <div class="section-label">Client</div>
+        <div class="form-grid">
+          <div class="field"><label>Client name</label><input id="f-client" value="${f.client}" placeholder="Company or person"></div>
+          <div class="field"><label>Email</label><input id="f-email" type="email" value="${f.email}" placeholder="client@email.com"></div>
+          <div class="field"><label>Invoice date</label><input id="f-date" type="date" value="${f.date}"></div>
+          <div class="field"><label>Due date</label><input id="f-due" type="date" value="${f.due}"></div>
+        </div>
+        <div class="form-grid full" style="margin-top:8px">
+          <div class="field"><label>Address</label><textarea id="f-address" rows="2" placeholder="Client address">${f.address}</textarea></div>
+        </div>
+        <div class="section-label">Line items</div>
+        <table class="items-table"><thead><tr><th style="width:50%">Description</th><th style="width:12%;text-align:center">Qty</th><th style="width:18%;text-align:right">Rate (£)</th><th style="width:18%;text-align:right">Amount</th><th style="width:4%"></th></tr></thead>
+        <tbody id="items-body">
+          ${f.items.map((it,i)=>`<tr data-i="${i}"><td><input class="item-desc" data-i="${i}" value="${it.desc}" placeholder="Service description"></td><td style="text-align:center"><input class="item-qty" data-i="${i}" type="number" min="1" value="${it.qty}" style="text-align:center"></td><td><input class="item-rate" data-i="${i}" type="number" step="0.01" value="${it.rate}" style="text-align:right"></td><td style="text-align:right;font-size:13px;font-weight:500;padding-right:4px">${fmt((parseFloat(it.qty)||0)*(parseFloat(it.rate)||0))}</td><td><button class="remove-item" data-i="${i}">×</button></td></tr>`).join('')}
+        </tbody></table>
+        <button class="add-item-btn" id="addItem">＋ Add item</button>
+        <div class="totals-row"><div class="total-box"><span>Total</span><strong>${fmt(total(f))}</strong></div></div>
+        <div class="section-label">Notes</div>
+        <div class="field"><textarea id="f-notes" rows="2" placeholder="Payment terms, thank you note…">${f.notes}</textarea></div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn btn-ghost" id="cancelForm">Cancel</button>
+        <button class="btn btn-primary" id="saveForm">${isEdit?'Save changes':'Create invoice'}</button>
+      </div>
+    </div>`;
+  }
+
+  wrap.innerHTML=buildModal();
+
+  function readForm(){
+    f.client=wrap.querySelector('#f-client').value;
+    f.email=wrap.querySelector('#f-email').value;
+    f.date=wrap.querySelector('#f-date').value;
+    f.due=wrap.querySelector('#f-due').value;
+    f.address=wrap.querySelector('#f-address').value;
+    f.notes=wrap.querySelector('#f-notes').value;
+  }
+
+  function rebind(){
+    wrap.querySelectorAll('.status-opt').forEach(o=>o.addEventListener('click',()=>{
+      readForm(); f.status=o.dataset.s; wrap.innerHTML=buildModal(); rebind();
+    }));
+    wrap.querySelectorAll('.item-desc').forEach(inp=>inp.addEventListener('input',e=>{ readForm(); f.items[e.target.dataset.i].desc=e.target.value; }));
+    wrap.querySelectorAll('.item-qty').forEach(inp=>inp.addEventListener('input',e=>{ readForm(); f.items[e.target.dataset.i].qty=e.target.value; wrap.innerHTML=buildModal(); rebind(); }));
+    wrap.querySelectorAll('.item-rate').forEach(inp=>inp.addEventListener('input',e=>{ readForm(); f.items[e.target.dataset.i].rate=e.target.value; wrap.innerHTML=buildModal(); rebind(); }));
+    wrap.querySelectorAll('.remove-item').forEach(btn=>btn.addEventListener('click',e=>{ readForm(); f.items.splice(parseInt(e.target.dataset.i),1); if(f.items.length===0) f.items=[{desc:'',qty:1,rate:''}]; wrap.innerHTML=buildModal(); rebind(); }));
+    wrap.querySelector('#addItem').addEventListener('click',()=>{ readForm(); f.items.push({desc:'',qty:1,rate:''}); wrap.innerHTML=buildModal(); rebind(); });
+    wrap.querySelector('#closeModal').addEventListener('click',()=>{ state.view='dashboard'; render(); });
+    wrap.querySelector('#cancelForm').addEventListener('click',()=>{ state.view='dashboard'; render(); });
+    wrap.querySelector('#saveForm').addEventListener('click',()=>{
+      readForm();
+      if(!f.client.trim()){ alert('Please enter a client name.'); return; }
+      if(isEdit){
+        const idx=state.invoices.findIndex(i=>i.id===f.id);
+        if(idx>-1) state.invoices[idx]={...f};
+      } else {
+        state.invoices.unshift({...f});
+      }
+      state.view='dashboard'; render();
+    });
+  }
+  rebind();
+  return wrap;
+}
+
+function renderDetail(){
+  const inv=state.detail;
+  const wrap=document.createElement('div');
+  wrap.style.cssText='position:absolute;inset:0;z-index:100;min-height:700px;background:rgba(0,0,0,.45);display:flex;align-items:flex-start;justify-content:center;padding:1rem;';
+  wrap.innerHTML=`
+  <div class="modal">
+    <div class="modal-head">
+      <div><div style="font-size:12px;color:var(--text-muted);margin-bottom:2px">${inv.id}</div><h2>${inv.client}</h2></div>
+      <button class="close-btn" id="closeDetail">✕</button>
+    </div>
+    <div class="detail-header" style="padding:1rem 1.5rem 1.25rem">
+      <div class="detail-meta">
+        <div class="detail-meta-item"><span>Status</span><span class="badge ${inv.status}" style="margin-top:3px">${inv.status==='paid'?'Paid':'Outstanding'}</span></div>
+        <div class="detail-meta-item"><span>Invoice date</span><strong>${fmtDate(inv.date)}</strong></div>
+        <div class="detail-meta-item"><span>Due date</span><strong>${fmtDate(inv.due)}</strong></div>
+        ${inv.email?`<div class="detail-meta-item"><span>Email</span><strong style="font-size:12px">${inv.email}</strong></div>`:''}
+        ${inv.address?`<div class="detail-meta-item" style="grid-column:span 2"><span>Address</span><strong style="font-size:12px;font-weight:400">${inv.address}</strong></div>`:''}
+      </div>
+    </div>
+    <div class="detail-items">
+      <table class="detail-items-table">
+        <thead><tr><th>Description</th><th style="text-align:right">Qty</th><th style="text-align:right">Rate</th><th style="text-align:right">Amount</th></tr></thead>
+        <tbody>${inv.items.map(it=>`<tr><td>${it.desc||'—'}</td><td style="text-align:right">${it.qty}</td><td style="text-align:right">${fmt(it.rate)}</td><td style="text-align:right">${fmt((parseFloat(it.qty)||0)*(parseFloat(it.rate)||0))}</td></tr>`).join('')}</tbody>
+      </table>
+    </div>
+    <div class="detail-total">
+      <div class="detail-total-box"><span>Total</span><strong>${fmt(total(inv))}</strong></div>
+    </div>
+    ${inv.notes?`<div style="padding:0 1.5rem 1.25rem;font-size:12px;color:var(--text-secondary)">Notes: ${inv.notes}</div>`:''}
+    <div class="modal-foot" style="flex-wrap:wrap">
+      <button class="btn btn-ghost" id="editInv">Edit</button>
+      <button class="btn btn-ghost" id="toggleStatus">${inv.status==='paid'?'Mark as outstanding':'Mark as paid'}</button>
+      <button class="btn btn-pdf" id="dlPdf">⬇ Download PDF</button>
+      <button class="btn btn-email" id="shareEmail">✉ Email</button>
+      <button class="btn btn-wa" id="shareWa">💬 WhatsApp</button>
+    </div>
+  </div>`;
+  wrap.querySelector('#closeDetail').addEventListener('click',()=>{ state.view='dashboard'; render(); });
+  wrap.querySelector('#editInv').addEventListener('click',()=>{ state.editing={...inv,items:inv.items.map(i=>({...i}))}; state.view='edit'; render(); });
+  wrap.querySelector('#toggleStatus').addEventListener('click',()=>{
+    const idx=state.invoices.findIndex(i=>i.id===inv.id);
+    if(idx>-1){ state.invoices[idx].status=inv.status==='paid'?'outstanding':'paid'; state.detail=state.invoices[idx]; render(); }
+  });
+  wrap.querySelector('#dlPdf').addEventListener('click',()=>{ generatePDF(inv).save(inv.id+'_'+inv.client.replace(/\s+/g,'-')+'.pdf'); });
+  wrap.querySelector('#shareEmail').addEventListener('click',()=>shareEmail(inv));
+  wrap.querySelector('#shareWa').addEventListener('click',()=>shareWhatsApp(inv));
+  return wrap;
+}
+
+render();
+</script>
+</body>
+</html>
